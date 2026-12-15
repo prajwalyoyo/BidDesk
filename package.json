@@ -1,0 +1,23 @@
+{
+  "name": "biddesk",
+  "version": "1.0.0",
+  "description": "",
+  "main": "infra.js",
+  "directories": {
+    "doc": "docs",
+    "example": "examples",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "python -m unittest discover -s tests",
+    "synth": "cdk synth"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "commonjs",
+  "dependencies": {
+    "aws-cdk": "^2.1150.0",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1"
+  }
+}

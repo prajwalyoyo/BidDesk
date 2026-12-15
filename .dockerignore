@@ -1,0 +1,12 @@
+*
+!runtime/
+!runtime/*.py
+!runtime/requirements.txt
+!functions/
+!functions/worker.py
+!layer/
+!layer/python/
+!layer/python/domain.py
+**/__pycache__
+!functions/Dockerfile
+!runtime/Dockerfile

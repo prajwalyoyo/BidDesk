@@ -1,0 +1,4 @@
+-r runtime/requirements.txt
+langchain==1.7.0
+langchain-aws==1.10.3
+requests>=2.32,<3
