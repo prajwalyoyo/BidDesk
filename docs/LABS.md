@@ -1,102 +1,94 @@
-# Demo, operations and release exercises
+# Labs and exercises
 
-Use the PowerShell session from SETUP. Each client run creates a new paid job unless you supply --resume. Use the default stack settings below or preserve your approved overrides in cdk.json.
+Use these after the local walkthrough in [SETUP.md](SETUP.md). The local labs need no AWS account. The deployed labs assume `npx cdk deploy` succeeded and you created a demo user.
 
-## Five-minute walkthrough for your lead
+## Local labs
 
-1. Show examples/request.json. Ask which supplier wins if the buyer looks only at price. Run python demo.py.
-2. Submit the same input with client.py. Copy the UUID, open the matching Step Functions execution and show the two task boundaries. While it runs, explain why the caller gets HTTP 202.
-3. Open the S3 job prefix. Show the masked input, two evidence scores, benchmark, memory counts and report. Check whether the agent cited actual clauses and correctly excluded both losing quotes. Only claim results you observed.
-4. Show the per-agent durations and stop reasons. Change the deadline to 22 and the corresponding document text for a second run. Expect a different supplier, even with buyer history.
-5. Show a previously captured recovery execution. Explain why the decision logic, identity checks and financial limits remain outside the model.
+### L1 · Read the rules behind the sample negotiation
 
-## Read evidence with the CLI
+1. Run `python -m unittest tests.test_domain tests.test_simulation -v`.
+2. Open `biddesk_core/domain.py` and find `make_supplier_profile`, `supplier_floor_total`, `make_mandate` and `check_supplier_response`.
+3. In the local UI, open **Simulation** on the Bay Technologies row. Confirm the default `maxDiscountPct` is 4, base quantity 100, reservation at base ₹40,56,000 and quoted availability 150.
+4. Explain why the Buyer's first offer of ₹39,99,900 at 100 units is below the supplier's reservation, and why the 110-unit offer of ₹39,99,920 is above the reservation at that quantity (₹38,43,500).
 
-```powershell
-$stack = aws cloudformation describe-stacks --stack-name BidDesk | ConvertFrom-Json
-$o = @{}
-$stack.Stacks[0].Outputs | ForEach-Object { $o[$_.OutputKey] = $_.OutputValue }
-$job = Read-Host "Paste job UUID"
-aws s3 ls "s3://$($o.FilesBucket)/$job/"
-aws s3 cp "s3://$($o.FilesBucket)/$job/analysis.json" -
-aws stepfunctions list-executions --state-machine-arn $o.FlowArn --max-results 5
-aws logs tail "/aws/lambda/$($o.EntryName)" --since 30m
-aws logs tail "/aws/lambda/$($o.AnalyzeName)" --since 30m
-aws lambda list-aliases --function-name $o.EntryName
-```
+### L2 · Change the hidden supplier policy
 
-In CloudWatch Logs Insights select the runtime log group under /aws/bedrock-agentcore/runtimes/. Search by UUID. For JSON agent records run the following query. If your account wraps messages in another field, inspect a raw record first.
+1. Start a new conversation, run the demo up to the comparison, open **Simulation** on Bay and set:
+   - maximum discount `0%`
+   - maximum rounds `2`
+   - maximum quantity `105`
+2. Save, then negotiate with the target ₹40 lakh. Observe the different rounds and final total. The Buyer's payloads never contain the private profile values.
+3. Re-run with `maxDiscountPct = 15`. The supplier floor falls and the Buyer can achieve a better simulated outcome. This is a synthetic policy, not a market fact.
 
-```
-fields @timestamp, job, agent, ms, stop
-| filter ispresent(agent)
-| stats count(*) as calls, pct(ms, 95) as p95ms by agent, stop
-```
+### L3 · PDF limits and PII redaction
 
-CloudWatch alarms track API Lambda errors, failed executions and DLQ depth. They have no notification subscriptions. Inspect API Gateway 4XXError and 5XXError too, because handled HTTP errors can leave Lambda Errors at zero.
+1. Upload one of `examples/quotes/bay.pdf` through the paperclip. Choose **Skip** to see it is not added.
+2. Upload a scanned/image-only PDF (or print a web page to an image PDF) and confirm the explicit "no selectable text" error. Password-protect a PDF and confirm the encryption error. Create an 11-page PDF and confirm the page limit.
+3. Upload `bay.pdf` and confirm it. In `.biddesk-data/files/texts/<conversationId>/<uploadId>.txt`, verify `demo@example.org` and the phone number were replaced by `[EMAIL]` and `[PHONE]` before extraction. The original PDF remains under `uploads/`.
+4. Confirm the same supplier twice; the second confirmation is rejected with 409.
 
-## Model and framework labs
+### L4 · Approval paths and audit trail
 
-Use two available, approved inference IDs. The second example profile may be unavailable in your account. These isolated experiments send fixed synthetic prompts directly to Bedrock without the application guardrail.
+1. Run the sample negotiation. Choose **Request changes**, target `4050000`, max quantity `105`. The old run becomes `revision_requested`; a new negotiation starts under a revised mandate and ends with an accepted 105-unit offer.
+2. Reject the revised offer with a comment; download the final report and find the comment and decider subject in the PDF.
+3. Re-open the conversation after a page reload: messages, comparison, rounds, approval record and final report button are restored from `.biddesk-data/store.json`.
+4. Try double-clicking **Record approval** (or call `decide_run` twice in tests); the second decision is rejected as already decided.
 
-```powershell
-& $py labs.py compare us.amazon.nova-2-lite-v1:0 us.amazon.nova-lite-v1:0
-& $py labs.py chains us.amazon.nova-2-lite-v1:0
-```
+### L5 · Streaming and failure behaviour
 
-Compare exact answers 94000 and Bay, latency and token usage over several runs. Record model ID and median time. A correct answer with extra prose fails the strict format check. The LangChain fixed chain performs one prompt-to-model step. The ReAct-style agent can choose a tool, observe its output and respond. Look for the landed_price call and tool message. Report observable steps, without asking for hidden reasoning.
+1. Set `LOCAL_AGENT_DELAY=1.0`, start the negotiation, and watch the activity rail update step by step. Use the browser Network tab to confirm `/stream` stays open and receives `event:` chunks until `run_awaiting_approval`.
+2. Refresh during a live run; the UI reconnects from the conversation's last event and finishes the stream.
+3. Run `python -m unittest tests.test_service.TenancyAndReliability -v`. The failure test injects a planning error, observes the friendly failure message, release of `activeRunId`, and a successful next turn.
 
-## Recovery and safety
+## Deployed labs
 
-```powershell
-npx cdk deploy -c drill=once
-& $py client.py
-npx cdk deploy
-& $py client.py --blocked
-```
+### D1 · Step Functions and event-driven flow
 
-The first Evaluate attempt sets RETRY_TEST and throws. The next attempt sees that state and proceeds. Confirm the retry in the execution timeline and DONE in DynamoDB. Remove the drill flag before other labs. For the blocked request, inspect runtime logs for Guardrail intervention and confirm no report exists. FAILED alone does not prove a policy block. Check the input object for [EMAIL]. Set max_days to 1 in a separate file to verify human review without a proposal.
+- Send a message and locate the execution named `run-<runId>` in Step Functions.
+- Capture the state timeline for a comparison turn (only `Plan`) and a negotiation turn (`Plan → PrepareRound → InvokeBuyer → CheckBuyer → InvokeSupplier → CheckSupplier → Summarize → RunFinished`).
+- Cause one failure (for example, revoke a runtime permission temporarily in a sandbox) and capture `FailRun` plus the cleared `activeRunId`.
 
-## Versions, deployment and rollback
+### D2 · DynamoDB access patterns
 
-The gateway resolves a stage variable at invocation. Each stage has permission for its own alias. Initially both aliases target the current entry Lambda. Use the numeric version captured before the change.
+- Conversation metadata: `pk = OWNER#<sub>`, `sk = CONV#<conversationId>`.
+- Event log: `pk = CONV#<conversationId>`, `sk = EVT#<seq>`, sequence counter at `sk = COUNTER`.
+- Run: `pk = RUN#<runId>`, `sk = META`.
+- Negotiation: `pk = NEG#<negotiationId>`, `sk = META`; rounds at `sk = ROUND#0001`.
+- Uploads: `pk = OWNER#<sub>`, `sk = UPLOAD#<uploadId>`.
+- Private profile: `SupplierPrivate`, `pk = SUP#<quoteId>`, `sk = PROFILE`.
+- Capture one event item and explain why events use a transaction with the counter.
 
-```powershell
-$old = aws lambda get-alias --function-name $o.EntryName --name prod --query FunctionVersion --output text
-npx cdk deploy -c release=two -c "prodVersion=$old"
-aws lambda list-aliases --function-name $o.EntryName
-& $py client.py
-& $py client.py --stage Prod
-# Promote after approval
-npx cdk deploy -c release=two
-# Rehearse rollback of prod only
-npx cdk deploy -c release=two -c "prodVersion=$old"
-& $py client.py --stage Prod
-```
+### D3 · S3 and reports
 
-The RELEASE variable forces a new immutable version. Check the version in entry logs. Pinning prod rolls back the entry function only. Both stages share the state machine, resources and runtime. For a whole-stack rollback redeploy the last known good Git commit with the same context after reviewing cdk diff. CloudFormation normally rolls back failed updates. A failed post-deployment smoke test requires a separate rollback decision. Avoid simultaneous manual and pipeline deployments.
+- Show `uploads/<conversationId>/<uploadId>.pdf`, `texts/<conversationId>/<uploadId>.txt`, `reports/<negotiationId>/<runId>-draft.pdf` and `...-final.pdf`.
+- Show that the bucket blocks public access and that the browser receives pre-signed URLs, not public objects.
+- Open a final PDF and compare its totals with DynamoDB and the UI approval card.
 
-## Packaging and concurrency
+### D4 · AgentCore CodeZip and role isolation
 
-The default functions use CDK local code assets packaged as ZIPs in bootstrap S3. Inspect the generated Lambda Code.S3Key and Layers in cdk.out/BidDesk.template.json. For the container variant deploy with `npx cdk deploy -c container=true`. Check Publish PackageType Image and repeat the smoke test. The optional publisher image is AMD64, while AgentCore is ARM64. To cap entry concurrency try `npx cdk deploy -c concurrency=3` only with spare regional quota. Compare cold=true on first use with warm requests and CloudWatch REPORT Init Duration. SDK clients are reused at module scope. Reserved concurrency limits throughput and does not prewarm environments.
+- In the AgentCore console or CLI, confirm three runtimes (`BidDeskAssistantV2`, `BidDeskBuyerV2`, `BidDeskSupplierV2`) use code configuration (S3 ZIP), Python 3.12, `main.py`, not container URIs.
+- Show `dist/agent-runtime.zip` and its manifest; explain `--python-platform aarch64-manylinux2014`.
+- Inspect IAM: Buyer/Assistant runtime roles have no `dynamodb` actions on `SupplierPrivate`; the shared worker role invokes all three. Capture one `InvokeBuyer` Step Functions task input and show it has no `profile`, `maxDiscountPct` or `floorTotalAtBase`.
+- Trigger a guardrail sentinel request containing `BIDDESK_BLOCK_TEST` in a message and confirm the run fails safely with a guardrail error in logs and no assistant recommendation.
+- Inspect Bedrock Guardrail PII action: `ANONYMIZE`, not `BLOCK`, so legitimate supplier contact details do not block quote extraction.
 
-## GitHub Actions
+### D5 · Memory, MCP and models
 
-Create a private approved repository with the contents of BidDesk at its root, including .github. The test job runs on pull requests and pushes to main. Deploy is opt-in. Ask the sandbox owner for an OIDC role trusted for the repository environment with audience sts.amazonaws.com and subject repo:OWNER/REPO:environment:sandbox. Limit it to the required CDK roles and smoke-test permissions. Restrict the sandbox environment to main and configure reviewers as appropriate. Bootstrap first.
+- Run two conversations with the same Cognito user. In the runtime logs or memory console look for recall/write activity; the Assistant remembers facts such as preferred lead times over time. Memory is advisory; conversation state still lives in DynamoDB.
+- Confirm the MCP benchmark is included in comparison prose in deployed mode. If stdio MCP fails inside CodeZip, inspect runtime logs for `market_benchmark_failed`; comparisons still work without it.
+- Run `labs.py`-style model comparisons manually with Bedrock if your training requires model comparison evidence; the old repository script was removed. Record model IDs, latency and extraction quality yourself. Try an alternate approved model with `npx cdk deploy -c model=<id>` after confirming access and IAM.
 
-Set repository variables AWS_REGION, DEPLOY_ROLE_ARN and DEPLOY_ENABLED=true. Push to main or run the workflow manually on main. The deploy job uses temporary credentials, QEMU, CDK and a signed smoke test. Disable DEPLOY_ENABLED when finished. Credentials and account-specific trust policies are excluded from the project.
+### D6 · Approvals under concurrency and retention
 
-## Troubleshooting
+- From two browser tabs, have both attempt a decision on the same approval card. Exactly one should succeed; the other receives 409.
+- Delete a conversation from the sidebar. Confirm metadata and events are gone and the artifacts remain only until the 30-day S3 lifecycle expires.
+- Inspect CloudWatch alarms (`FlowFailureAlarm`, `ApiServerErrorAlarm`, `StreamErrorAlarm`) and log groups.
 
-| Symptom | Check |
-|---|---|
-| 403 or expired token | Refresh SSO, check region, clock, execute-api permission, stage and method |
-| 404 after re-login | Compare the current caller ARN with the original role session |
-| Persistent QUEUED | Inspect starter logs, source mapping and DeadUrl. Redrive after fixing permissions |
-| Runtime image fails | Check linux/arm64, local /ping, ECR pull permissions, container logs and image manifest |
-| Bedrock access denied | Test verify.py and check the runtime role separately, including inference destinations and guardrail permissions |
-| Memory creation rejected | Check regional episodic support, naming conflicts and permissions for managed strategies |
-| Unknown boto3 service in Lambda | Check bundled SDK version. Package current boto3 with dependencies in layer/python using a Linux build environment |
-| Publisher timeout | Check subnet route tables for both gateway endpoints, security group egress and resource policies |
-| Stuck RUNNING or FAILED | Inspect the first failed task and runtime logs. Fix the cause, resubmit a new job and record both IDs |
-| Bootstrap or IAM denied | Use the existing sanctioned bootstrap and deployment roles. Avoid widening personal privileges |
+### D7 · Releases and rollback
+
+- Push to a private repo, set environment variables `AWS_REGION`, `DEPLOY_ROLE_ARN` and `DEPLOY_ENABLED=true`, and confirm the GitHub OIDC workflow runs tests, builds ZIPs and deploys.
+- Deploy an older commit after rebuilding and record the rollback. Because this version uses ZIP assets directly and no Lambda aliases, rollback means redeploying the previous build/commit or template.
+
+## Recording evidence
+
+Use [CHECKLIST.md](CHECKLIST.md). Prefer sanitized screenshots, execution ARNs, log excerpts, `cdk diff` output and object keys over pasting credentials, tokens or private supplier-policy values into shared documents.

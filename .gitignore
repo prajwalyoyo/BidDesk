@@ -1,9 +1,17 @@
 .venv/
 node_modules/
+web/node_modules/
+web/dist/
 cdk.out/
+dist/
+build/
+.biddesk-data/
 __pycache__/
+*.pyc
+.pytest_cache/
 .env*
 cdk.context.json
 *.log
 *.pem
 .ruff_cache/
+examples/_debug*

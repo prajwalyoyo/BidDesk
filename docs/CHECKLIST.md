@@ -1,62 +1,66 @@
 # Training evidence register
 
-The rows below follow the visible task descriptions in both photos. Some right-hand notes were cropped. The three groups are suggested milestones. Mark each row only after collecting its evidence in your own sandbox.
+This register maps the original training tasks to the conversational BidDesk v2. Rows that existed only to demonstrate a container/Docker/legacy pattern were intentionally retired after the agreed CodeZip-only scope. Mark a row only after collecting evidence in your own sandbox. Nothing below was marked complete from local tests alone.
 
 ## 1 · Serverless application
 
 | Done | Training task | Implementation and evidence |
 |---|---|---|
-| [ ] | REST API with Lambda | infra.js and worker.api. Capture signed POST 202 and GET 200 |
-| [ ] | Event-driven flow | Worker sends a UUID to SQS. Show event source mapping and queue metrics |
-| [ ] | DynamoDB access patterns | Jobs partition key job, read and status update. Capture one sanitized item |
-| [ ] | S3 integration | Show input.json, analysis.json and report.md under one UUID |
-| [ ] | Logging and monitoring | Entry request ID, version, cold flag and three alarms |
-| [ ] | API and Lambda failures | Invalid body 400, wrong actor 404, queue error 503, DLQ and retry drill |
-| [ ] | Layer | Shared layer contains domain.py. Verify on a ZIP Lambda |
-| [ ] | Version, alias and stage | Pin prod and compare dev/prod logs in LABS |
-| [ ] | Concurrency and cold start | Exercise concurrency context, compare Init Duration and warm logs |
-| [ ] | Deployment variants | Inspect CDK ZIP/S3, then deploy publisher image and capture PackageType |
-| [ ] | Private Lambda | Publisher subnets and both gateway endpoint routes. Verify DONE |
-| [ ] | Serverless practices | Explain validation, IAM, TTL, correlation IDs, retries and duplicate delivery |
+| [ ] | REST API with Lambda | API Gateway REST + Cognito authorizer → `backend.api.handler`; capture signed-in `POST /api/conversations` 201, `POST .../messages` 202, GET detail 200 |
+| [ ] | Event-driven flow | API Lambda starts Step Functions `run-<runId>` (`flow.grantStartExecution`); show the execution history, not SQS (SQS/DLQ removed in v2) |
+| [ ] | DynamoDB access patterns | `Data` table: `OWNER#<sub>/CONV#<id>`, `CONV#<id>/EVT#<seq>`, `COUNTER`, `RUN#<id>/META`, `NEG#<id>/META`, `ROUND#0001`; capture one sanitized event item and show atomic append |
+| [ ] | S3 integration | Capture `uploads/<cid>/<uid>.pdf`, `texts/<cid>/<uid>.txt`, draft and final reports under `reports/<negId>/` |
+| [ ] | Logging and monitoring | Worker/API structured logs, Step Functions execution logs and three CloudWatch alarms (flow failure, API 5xx, stream errors) |
+| [ ] | API and Lambda failures | Invalid JSON 400, cross-user 404, concurrent decision 409, run failure handled by `FailRun` with released conversation; capture evidence |
+| [ ] | Layer | **Retired / replaced:** shared pure-Python code now ships in each ZIP as `biddesk_core`; no Lambda Layer. Capture `dist/backend.zip` contents instead |
+| [ ] | Version, alias and stage | **Scope changed:** one API `prod` stage, no API stages/aliases. Capture the stage and a `cdk diff` preview; rollback by redeploying the previous build |
+| [ ] | Concurrency and cold start | **Retired:** no reserved-concurrency or cold-start lab. Capture Lambda `Init Duration` and report if your training requires it |
+| [ ] | Deployment variants | **Retired:** container Publisher image removed. Capture both ZIP variants instead: Lambda ZIP (`dist/backend.zip`) and AgentCore CodeZip (`dist/agent-runtime.zip` + S3 asset + `CodeConfiguration`) |
+| [ ] | Private Lambda | **Retired:** VPC/NAT/private Lambda lab removed; no idle network cost. Capture the same-origin CloudFront architecture instead if required |
+| [ ] | Serverless practices | Explain validation, least-privilege roles, conditional writes, idempotent messages/decisions, retries in Step Functions, SSE cursor reconnect |
 
 ## 2 · Workflow and delivery
 
 | Done | Training task | Implementation and evidence |
 |---|---|---|
-| [ ] | Multi-step workflow | Show Evaluate and WriteReport execution timeline |
-| [ ] | Infrastructure as code | Save CDK diff and successful stack events |
-| [ ] | GitHub Actions | Record test, OIDC deployment and smoke run link |
-| [ ] | Deployment and rollback | Record original, promoted and restored prod versions |
-| [ ] | Integrate serverless workflow | Match SQS job UUID to Step Functions execution and S3 prefix |
-| [ ] | Self-healing | Capture drill=once failed attempt followed by success |
-| [ ] | Weekly deliverable | Provide commit SHA, pipeline run and end-to-end execution ID |
+| [ ] | Multi-step workflow | Show `Plan → PrepareRound → InvokeBuyer → CheckBuyer → InvokeSupplier → CheckSupplier → Summarize` in one negotiation execution and a Plan-only comparison execution |
+| [ ] | Infrastructure as code | Save `npx cdk synth` template/diff and successful CloudFormation stack events |
+| [ ] | GitHub Actions | Record test job (tests, web build, ZIP builds, synth) and OIDC deploy job from `.github/workflows/sandbox.yml` |
+| [ ] | Deployment and rollback | Record original deploy, a changed build deploy and a rollback to the previous commit/template; note that rollback replaces assets/runtime rather than aliasing a Lambda version |
+| [ ] | Integrate serverless workflow | Match conversation `runId` to Step Functions execution name `run-<runId>`, event log `runId`, and S3 report prefix `<runId>` |
+| [ ] | Self-healing | Inject one worker failure or timeout in the sandbox and capture retry/catch behaviour (`FailRun`) and safe release |
+| [ ] | Weekly deliverable | Provide commit SHA, pipeline run URL and an end-to-end execution ARN plus conversation ID |
 
 ## 3 · Bedrock and AgentCore
 
 | Done | Training task | Implementation and evidence |
 |---|---|---|
-| [ ] | RAG assistant | Compare question, top two passages and answer citations |
-| [ ] | Document ingestion and retrieval | Inspect masked S3 passages and Titan cosine scores |
-| [ ] | PII redaction | Show fake email replaced in input and report, review guardrail configuration |
-| [ ] | Compare models | labs.py compare, record accuracy, tokens and latency for both tasks |
-| [ ] | Multi-agent orchestration | Trace reader, analyst, supervisor and negotiator using one UUID |
-| [ ] | Autonomous document analysis | Change delivery policy and inspect conflicts in advisory notes |
-| [ ] | Guardrails and agent monitoring | Verify blocked sentinel in runtime logs plus per-agent timings |
-| [ ] | Strands tool calling | Explain approved_terms and negotiation_agent. Inspect delegation test |
-| [ ] | MCP | Show real stdio test and market reference in analysis.json |
-| [ ] | LangChain chain and ReAct | Compare single call with tool observation in labs.py chains |
-| [ ] | Short, long and episodic memory | Inspect recent events, facts and episodes. Record actual recall counts |
-| [ ] | Combined solution | Show signed submission, stored ranking and final report |
-| [ ] | Deployment, testing and troubleshooting | Record one failure, diagnosis, fix and repeat test |
+| [ ] | RAG assistant | Capture comparison answer with retrieved policy citations `[D1] [D2]`; compare question, top two passages and answer |
+| [ ] | Document ingestion and retrieval | Show redacted PDF text in S3, extracted quote preview, review/confirm, then comparison; show Titan embeddings scored policy passages in worker code/logs |
+| [ ] | PII redaction | Show fake email/phone replaced in stored text and runtime inputs; review Guardrail PII `ANONYMIZE` config and PDF upload validation |
+| [ ] | Compare models | Compare at least two approved models for quote extraction or negotiation using the same sample; record model IDs, latency, tokens/cost, schema-validity and negotiation quality. `labs.py` was retired with v1 |
+| [ ] | Multi-agent orchestration | Trace Assistant plan, Buyer offers and simulated Supplier counters/acceptance using one run ID; include step inputs/outputs showing role boundaries |
+| [ ] | Autonomous document analysis | Change a quote field or policy profile before negotiation and show the recommendation/negotiation adapt while deterministic totals stay authoritative |
+| [ ] | Guardrails and agent monitoring | Trigger `BIDDESK_BLOCK_TEST` sentinel or another guardrail intervention; capture runtime logs and per-agent latency events (`agent_turn` JSON logs) |
+| [ ] | Strands tool/structured output | Inspect the deployed runtime prompts and JSON-only response handling (`agents/biddesk_agents/runtime.py`); show a response that violates policy being re-asked once and then safely failing |
+| [ ] | MCP | Capture the read-only stdio MCP `benchmark` call in deployed comparison prose (or its warning fallback). The MCP server is `agents/biddesk_agents/market.py` |
+| [ ] | LangChain chain and ReAct | **Retired/replaced:** v2 uses Strands agents + deterministic planner actions instead of the old LangChain lab. If the training still requires this evidence, run it as a separate notebook/script outside the app |
+| [ ] | Short, long and episodic memory | Inspect AgentCore Memory events created after assistant turns and semantic/episodic records after extractor runs; record actual recall counts. Local mode has no AgentCore Memory |
+| [ ] | Combined solution | Show chat requirement → PDF uploads → comparison → Buyer/Supplier rounds → approval card → draft/final PDF |
+| [ ] | Deployment, testing and troubleshooting | Record at least one real deployment failure, diagnosis, fix and repeat test in the sandbox |
+| [ ] | **New:** AgentCore CodeZip deployment | Show `AWS::BedrockAgentCore::Runtime` with `CodeConfiguration`, S3 artifact key/size, `PYTHON_3_12` entrypoint, three runtime names, `/ping` health/AgentCore invocation logs |
+
+## Local checks performed while building this version
+
+- Python 3.12 unit/integration suite: 62 tests pass (domain rules, simulated agents, service flow, local HTTP app, API Gateway handler, Step Functions worker handlers, SSE relay/auth and AWS adapter mocks).
+- Local browser walkthrough at 1440×1000 completed: welcome → laptop demo → three sample PDFs → comparison → two-round negotiation → approval modal → final report button.
+- `npm --prefix web run build` succeeds (TypeScript + Vite).
+- `python scripts/build.py` produces `dist/agent-runtime.zip` and `dist/backend.zip` (ARM64 wheels, ~32 MB each).
+- `npx cdk synth` succeeds offline with dummy `CDK_DEFAULT_ACCOUNT=123456789012`, `CDK_DEFAULT_REGION=us-east-1`.
+- No live AWS deployment, Bedrock model call, AgentCore runtime invocation, Cognito sign-in or GitHub Actions run was performed in this workspace. Confirm regional AgentCore CodeZip availability, model access and quotas in your sandbox before treating any cloud row as evidenced.
 
 ## Run record
 
-| Region | Commit | Job UUID | Execution result | Evidence location | Follow-up |
-|---|---|---|---|---|---|
-| | | | | | |
-
-## Checks performed before delivery
-
-Python 3.12, Node 24. Local demo and 14 unit/integration tests passed. Tests use real Strands orchestration and MCP stdio with simulated AWS responses. CDK synthesis and cfn-lint ran with dummy account information for default, container plus pinned alias and reserved concurrency, and VPC-free variants. No lint errors. W3005 covers redundant CDK dependencies and W3010 covers dummy availability zones used in offline synthesis. The MCP subprocess emitted a Pydantic settings warning about the lifespan annotation but completed the calls.
-
-No live model, AWS resource creation, container build, Windows execution or GitHub deployment was verified. The sandbox checklist remains open.
+| Region | Commit | Conversation / execution | Evidence location | Follow-up |
+|---|---|---|---|---|
+| | | | | |

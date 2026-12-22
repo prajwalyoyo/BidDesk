@@ -1,7 +1,7 @@
 {
   "name": "biddesk",
-  "version": "1.0.0",
-  "description": "",
+  "version": "2.0.0",
+  "description": "BidDesk — conversational procurement desk with autonomous buyer and simulated supplier agents (AgentCore CodeZip, serverless AWS, React).",
   "main": "infra.js",
   "directories": {
     "doc": "docs",
@@ -9,11 +9,25 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "python -m unittest discover -s tests",
-    "synth": "cdk synth"
+    "test": "python -m unittest discover -s tests -v",
+    "samples": "python scripts/make_samples.py",
+    "build:web": "npm --prefix web run build",
+    "build:assets": "python scripts/build.py",
+    "build": "npm run build:web && npm run build:assets",
+    "synth": "npx cdk synth",
+    "deploy": "npx cdk deploy",
+    "local": "python -m backend.local",
+    "dev:web": "npm --prefix web run dev"
   },
-  "keywords": [],
+  "keywords": [
+    "procurement",
+    "agentcore",
+    "strands",
+    "bedrock",
+    "serverless"
+  ],
   "author": "",
+  "license": "MIT",
   "type": "commonjs",
   "dependencies": {
     "aws-cdk": "^2.1150.0",
